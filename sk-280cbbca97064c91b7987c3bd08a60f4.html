@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>北极星优化器 · Polaris</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Source+Serif+Pro:wght@300;400;600;700&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --cream: #faf7f2;
+            --cream-warm: #f5f0e7;
+            --paper: #fefdfb;
+            --ink: #2c2416;
+            --ink-light: #5c5240;
+            --ink-muted: #9a8e7a;
+            --gold: #c4a265;
+            --gold-deep: #a8894a;
+            --gold-pale: #e8d9b8;
+            --indigo: #4a5b8c;
+            --indigo-deep: #364470;
+            --indigo-pale: #dce3f5;
+            --rose: #c27a6e;
+            --sage: #7a9a7e;
+            --border-pale: #e8e1d5;
+            --border-warm: #d9cebb;
+            --shadow-warm: 0 2px 12px rgba(60,40,20,0.06), 0 1px 3px rgba(60,40,20,0.04);
+            --shadow-md-warm: 0 6px 24px rgba(60,40,20,0.08), 0 2px 8px rgba(60,40,20,0.05);
+            --shadow-lg-warm: 0 12px 40px rgba(60,40,20,0.10), 0 4px 16px rgba(60,40,20,0.06);
+            --radius-sm: 8px;
+            --radius: 14px;
+            --radius-lg: 18px;
+            --radius-xl: 24px;
+            --radius-full: 999px;
+            --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            --font-body: 'Source Serif Pro', 'Noto Serif SC', 'STSong', 'Songti SC', serif;
+            --font-mono: 'JetBrains Mono', 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+        }
+
+        [data-theme="dark"] {
+            --cream: #1a1a24;
+            --cream-warm: #1e1e2a;
+            --paper: #22222e;
+            --ink: #e8e4dc;
+            --ink-light: #b8b4a8;
+            --ink-muted: #7a7668;
+            --gold: #d4b878;
+            --gold-deep: #c4a050;
+            --gold-pale: #3a3020;
+            --indigo: #8898c8;
+            --indigo-deep: #a0b0e0;
+            --indigo-pale: #1e2440;
+            --rose: #d09084;
+            --sage: #90b094;
+            --border-pale: #2a2a36;
+            --border-warm: #353540;
+            --shadow-warm: 0 2px 12px rgba(0,0,0,0.25), 0 1px 3px rgba(0,0,0,0.2);
+            --shadow-md-warm: 0 6px 24px rgba(0,0,0,0.35), 0 2px 8px rgba(0,0,0,0.25);
+            --shadow-lg-warm: 0 12px 40px rgba(0,0,0,0.45), 0 4px 16px rgba(0,0,0,0.3);
+        }
+
+        * { margin:0; padding:0; box-sizing:border-box; }
+
+        html { font-size:16px; -webkit-text-size-adjust:100%; scroll-behavior:smooth; }
+
+        body {
+            font-family: var(--font-body);
+            background: var(--cream);
+            color: var(--ink);
+            line-height: 1.7;
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            transition: background 0.4s ease, color 0.4s ease;
+            font-weight: 400;
+            letter-spacing: -0.005em;
+            overflow-x: hidden;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.5;
+            background:
+                radial-gradient(ellipse at 15% 12%, rgba(196,162,101,0.06) 0%, transparent 55%),
+                radial-gradient(ellipse at 78% 55%, rgba(74,91,140,0.04) 0%, transparent 50%),
+                radial-gradient(ellipse at 45% 82%, rgba(122,154,126,0.03) 0%, transparent 45%);
+            transition: opacity 0.4s;
+        }
+
+        .bg-stars { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+        .bg-star { position: absolute; border-radius: 50%; will-change: opacity, transform; }
+        .bg-stars.dark .bg-star { animation: darkTwinkle 2.8s ease-in-out infinite; }
+        @keyframes darkTwinkle { 0%,100%{ opacity:0.12; transform:scale(0.6); } 50%{ opacity:0.9; transform:scale(1.6); } }
+        .bg-stars.light .bg-star { animation: lightFlash 5s ease-in-out infinite; }
+        @keyframes lightFlash { 0%,88%,100%{ opacity:0; transform:scale(0.3); } 92%,96%{ opacity:0.7; transform:scale(1.1); } }
+        .bg-star.polaris-star { background: #fff !important; box-shadow: 0 0 12px 3px rgba(255,255,240,0.7), 0 0 40px 8px rgba(200,180,140,0.4); animation-duration: 1.8s !important; z-index: 1; }
+
+        #introOverlay {
+            position: fixed; inset:0; z-index:9999;
+            background: #0d0c18;
+            display:flex; flex-direction:column; align-items:center; justify-content:center;
+            transition: opacity 0.8s ease, visibility 0.8s ease;
+            opacity:1; visibility:visible; pointer-events:all; cursor:pointer; overflow:hidden;
+        }
+        #introOverlay.fade-out { opacity:0; visibility:hidden; pointer-events:none; }
+        .intro-constellation { position:absolute; inset:0; pointer-events:none; }
+        .intro-constellation svg { width:100%; height:100%; }
+        .intro-constellation line { stroke: rgba(255,255,255,0.12); stroke-width:0.6; stroke-dasharray:3 6; animation:constellationDraw 1.5s ease forwards 0.6s; stroke-dashoffset:20; }
+        @keyframes constellationDraw { to { stroke-dashoffset:0; } }
+        .intro-glow { position:absolute; border-radius:50%; pointer-events:none; filter:blur(70px); }
+        .intro-glow-1 { width:300px; height:300px; background:radial-gradient(circle, rgba(196,162,101,0.3) 0%, transparent 70%); top:25%; left:48%; transform:translate(-50%,-50%); animation:glowBreath 4s ease-in-out infinite; }
+        .intro-glow-2 { width:200px; height:200px; background:radial-gradient(circle, rgba(74,91,140,0.25) 0%, transparent 70%); bottom:20%; right:25%; animation:glowBreath 4s ease-in-out infinite 1.5s; }
+        @keyframes glowBreath { 0%,100%{ opacity:0.35; transform:translate(-50%,-50%) scale(1); } 50%{ opacity:0.7; transform:translate(-50%,-50%) scale(1.2); } }
+        .intro-logo-wrap { position:relative; z-index:2; display:flex; align-items:center; justify-content:center; }
+        .intro-ring { position:absolute; border-radius:50%; border:1px solid rgba(255,255,255,0.1); animation:ringSpin 10s linear infinite; }
+        .intro-ring-1 { width:110px; height:110px; }
+        .intro-ring-2 { width:135px; height:135px; border-color:rgba(255,255,255,0.05); animation-duration:15s; animation-direction:reverse; }
+        .intro-ring-3 { width:90px; height:90px; border-color:rgba(255,255,255,0.08); animation-duration:7s; border-style:dashed; }
+        @keyframes ringSpin { from{ transform:rotate(0deg); } to{ transform:rotate(360deg); } }
+        .intro-logo {
+            width:72px; height:72px; border-radius:18px;
+            background:rgba(255,255,255,0.05); backdrop-filter:blur(16px);
+            display:flex; align-items:center; justify-content:center; z-index:3;
+            animation:introLogoPop 1s cubic-bezier(0.175,0.885,0.32,1.275) both;
+            box-shadow:0 0 60px rgba(196,162,101,0.25),0 0 100px rgba(196,162,101,0.08),inset 0 0 30px rgba(255,255,255,0.03);
+        }
+        .intro-logo svg { width:42px; height:42px; filter:drop-shadow(0 0 12px rgba(255,255,255,0.4)); }
+        @keyframes introLogoPop { 0%{ transform:scale(0) rotate(-20deg); opacity:0; } 55%{ transform:scale(1.08) rotate(2deg); opacity:1; } 100%{ transform:scale(1) rotate(0deg); opacity:1; } }
+        .intro-text-wrap { position:relative; z-index:2; text-align:center; margin-top:24px; }
+        .intro-title {
+            font-family: var(--font-body);
+            font-size:2.4rem; font-weight:600; color:#fff;
+            letter-spacing:0.02em; opacity:0;
+            animation:introFadeUp 0.8s ease forwards 0.35s;
+            text-shadow:0 0 40px rgba(255,255,255,0.2);
+        }
+        .intro-title .accent { color:#d4b878; font-style:italic; }
+        .intro-subtitle {
+            font-family: var(--font-body);
+            font-size:0.85rem; color:rgba(255,255,255,0.55); margin-top:10px;
+            opacity:0; animation:introFadeUp 0.8s ease forwards 0.65s;
+            letter-spacing:0.14em; font-weight:300;
+        }
+        .intro-divider {
+            width:30px; height:1px;
+            background:linear-gradient(90deg,transparent,rgba(255,255,255,0.35),transparent);
+            margin:16px auto 0; opacity:0; animation:introFadeUp 0.8s ease forwards 0.8s;
+        }
+        @keyframes introFadeUp { from{ opacity:0; transform:translateY(24px); filter:blur(5px); } to{ opacity:1; transform:translateY(0); filter:blur(0); } }
+        .intro-skip {
+            position:absolute; bottom:40px; z-index:2;
+            color:rgba(255,255,255,0.4); font-family:var(--font-body); font-size:0.78rem;
+            border:1px solid rgba(255,255,255,0.15); padding:9px 24px; border-radius:var(--radius-full);
+            cursor:pointer; transition:all 0.3s ease; opacity:0;
+            animation:introFadeUp 0.8s ease forwards 1.05s;
+            letter-spacing:0.05em; background:rgba(255,255,255,0.02); backdrop-filter:blur(10px);
+        }
+        .intro-skip:hover { background:rgba(255,255,255,0.08); color:#fff; border-color:rgba(255,255,255,0.3); box-shadow:0 0 20px rgba(255,255,255,0.06); }
+
+        .app-container { position:relative; z-index:1; max-width:700px; margin:0 auto; padding:36px 20px 56px; display:flex; flex-direction:column; gap:20px; }
+        .app-header { text-align:center; padding:20px 0 8px; position:relative; }
+        .theme-toggle {
+            position:absolute; top:0; right:0;
+            background:var(--paper); border:1px solid var(--border-pale);
+            color:var(--ink-light); padding:8px 16px; border-radius:var(--radius-full);
+            cursor:pointer; font-family:var(--font-body); font-size:0.78rem; font-weight:500;
+            display:flex; align-items:center; gap:6px;
+            transition:all var(--transition);
+            box-shadow:0 1px 3px rgba(0,0,0,0.03);
+            letter-spacing:0;
+        }
+        .theme-toggle:hover { border-color:var(--border-warm); color:var(--ink); box-shadow:0 2px 8px rgba(0,0,0,0.05); transform:translateY(-1px); }
+        .theme-toggle svg { width:15px; height:15px; flex-shrink:0; }
+
+        .app-logo { display:inline-flex; align-items:center; gap:10px; margin-bottom:6px; }
+        .app-logo-icon { width:42px; height:42px; border-radius:var(--radius-sm); background:linear-gradient(135deg, var(--indigo) 0%, #6b7db8 100%); display:flex; align-items:center; justify-content:center; box-shadow:0 4px 16px rgba(74,91,140,0.2); flex-shrink:0; }
+        .app-logo-icon svg { width:23px; height:23px; }
+
+        .app-title { font-family: var(--font-body); font-size:1.8rem; font-weight:600; color:var(--ink); letter-spacing:0.01em; }
+        .app-subtitle { font-family: var(--font-body); font-size:0.84rem; color:var(--ink-muted); font-weight:400; margin-top:4px; letter-spacing:0.02em; }
+
+        .card {
+            background:var(--paper); border-radius:var(--radius-lg);
+            padding:24px 26px; box-shadow:var(--shadow-warm);
+            border:1px solid var(--border-pale);
+            transition:all var(--transition);
+        }
+        .card:hover { box-shadow:var(--shadow-md-warm); border-color:var(--border-warm); }
+        .card-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; flex-wrap:wrap; gap:8px; }
+        .card-title {
+            font-family: var(--font-body);
+            font-size:0.9rem; font-weight:600; color:var(--ink);
+            display:flex; align-items:center; gap:8px;
+            letter-spacing:-0.005em;
+        }
+        .card-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; background:var(--indigo); }
+        .card-dot.gold { background:var(--gold); }
+        .card-dot.sage { background:var(--sage); }
+
+        .api-key-toggle {
+            display:inline-flex; align-items:center; gap:5px;
+            font-family:var(--font-body); font-size:0.8rem; color:var(--indigo);
+            cursor:pointer; background:none; border:none; font-weight:500;
+            padding:5px 12px; border-radius:var(--radius-full);
+            transition:all var(--transition); letter-spacing:0;
+        }
+        .api-key-toggle:hover { background:var(--indigo-pale); }
+        .api-key-toggle .arrow { transition:transform var(--transition); font-size:0.6rem; display:inline-block; }
+        .api-key-toggle.open .arrow { transform:rotate(180deg); }
+
+        .api-key-body { overflow:hidden; transition:max-height 0.35s ease, opacity 0.25s ease; max-height:0; opacity:0; }
+        .api-key-body.expanded { max-height:240px; opacity:1; margin-top:10px; }
+        .api-key-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+        .api-key-input-wrapper { position:relative; flex:1; min-width:180px; }
+        .api-key-input-wrapper input {
+            width:100%; padding:10px 42px 10px 14px;
+            border:1.5px solid var(--border-pale); border-radius:var(--radius-sm);
+            font-family:var(--font-mono); font-size:0.85rem; color:var(--ink);
+            background:var(--cream); transition:all var(--transition); outline:none;
+            letter-spacing:0;
+        }
+        .api-key-input-wrapper input:focus { border-color:var(--indigo); box-shadow:0 0 0 3px rgba(74,91,140,0.08); background:var(--paper); }
+        .api-key-input-wrapper input::placeholder { color:var(--ink-muted); font-family:var(--font-body); }
+        .toggle-visibility {
+            position:absolute; right:8px; top:50%; transform:translateY(-50%);
+            background:none; border:none; cursor:pointer; color:var(--ink-muted);
+            padding:5px; border-radius:6px; transition:all var(--transition);
+            display:flex; align-items:center; justify-content:center;
+        }
+        .toggle-visibility:hover { color:var(--ink-light); background:rgba(0,0,0,0.03); }
+
+        .btn {
+            display:inline-flex; align-items:center; justify-content:center; gap:6px;
+            padding:10px 18px; border-radius:var(--radius-full);
+            font-family:var(--font-body); font-size:0.86rem; font-weight:500;
+            cursor:pointer; border:none; transition:all var(--transition);
+            white-space:nowrap; letter-spacing:-0.005em; line-height:1.4;
+        }
+        .btn:active { transform:scale(0.97); }
+        .btn svg { width:15px; height:15px; flex-shrink:0; }
+        .btn-primary { background:var(--indigo); color:#fff; box-shadow:0 2px 10px rgba(74,91,140,0.2); }
+        .btn-primary:hover:not(:disabled) { background:var(--indigo-deep); box-shadow:0 4px 16px rgba(74,91,140,0.3); transform:translateY(-1px); }
+        .btn-primary:disabled { opacity:0.4; cursor:not-allowed; transform:none; box-shadow:none; filter:grayscale(10%); }
+        .btn-outline { background:transparent; color:var(--ink-light); border:1px solid var(--border-pale); }
+        .btn-outline:hover { border-color:var(--border-warm); background:var(--cream-warm); color:var(--ink); }
+        .btn-sm { padding:6px 14px; font-size:0.78rem; border-radius:var(--radius-full); }
+        .btn-xs { padding:4px 10px; font-size:0.73rem; border-radius:var(--radius-full); }
+        .btn-success { background:var(--sage); color:#fff; box-shadow:0 2px 8px rgba(122,154,126,0.2); }
+        .btn-success:hover { background:#6a8a6e; box-shadow:0 4px 14px rgba(122,154,126,0.3); }
+        .btn-ghost { background:transparent; color:var(--ink-muted); border:none; padding:5px 8px; font-size:0.76rem; }
+        .btn-ghost:hover { background:var(--cream-warm); color:var(--ink); border-radius:var(--radius-sm); }
+        .btn-danger-text { background:transparent; color:var(--ink-muted); border:none; padding:5px 8px; font-size:0.76rem; }
+        .btn-danger-text:hover { color:var(--rose); background:rgba(194,122,110,0.06); border-radius:var(--radius-sm); }
+
+        .model-select {
+            padding:8px 13px; border:1.5px solid var(--border-pale); border-radius:var(--radius-sm);
+            font-family:var(--font-body); font-size:0.82rem; color:var(--ink);
+            background:var(--cream); cursor:pointer; outline:none;
+            transition:all var(--transition); min-width:125px; letter-spacing:0;
+        }
+        .model-select:focus { border-color:var(--indigo); box-shadow:0 0 0 3px rgba(74,91,140,0.06); }
+
+        .principles-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .principle-chip {
+            display: inline-flex; align-items: center; gap: 5px;
+            padding: 7px 15px; border-radius: var(--radius-full);
+            border: 1px solid var(--border-pale); background: var(--cream);
+            color: var(--ink-light); font-size: 0.8rem; font-family: var(--font-body);
+            cursor: pointer; transition: all var(--transition); user-select: none;
+        }
+        .principle-chip:hover { border-color: var(--border-warm); background: var(--cream-warm); color: var(--ink); }
+        .principle-chip.active { background: var(--indigo-pale); border-color: var(--indigo); color: var(--indigo-deep); font-weight: 500; }
+        .principle-chip .chip-icon { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid currentColor; display: flex; align-items: center; justify-content: center; font-size: 9px; transition: all var(--transition); }
+        .principle-chip.active .chip-icon { background: var(--indigo); border-color: var(--indigo); color: #fff; }
+
+        .style-info { font-size:0.73rem; color:var(--ink-muted); margin-left:2px; font-weight:400; }
+
+        .textarea-wrap { position:relative; }
+        .prompt-textarea {
+            width:100%; min-height:150px; padding:15px;
+            border:1.5px solid var(--border-pale); border-radius:var(--radius);
+            font-family:var(--font-body); font-size:0.9rem; color:var(--ink);
+            background:var(--cream); resize:vertical; outline:none;
+            transition:all var(--transition); line-height:1.7; letter-spacing:0;
+        }
+        .prompt-textarea:focus { border-color:var(--indigo); box-shadow:0 0 0 3px rgba(74,91,140,0.06); background:var(--paper); }
+        .prompt-textarea::placeholder { color:var(--ink-muted); }
+
+        .char-count {
+            position:absolute; bottom:10px; right:12px;
+            font-family:var(--font-body); font-size:0.7rem; color:var(--ink-muted);
+            background:var(--paper); padding:2px 8px; border-radius:var(--radius-sm);
+            pointer-events:none; border:1px solid var(--border-pale);
+        }
+
+        .output-content {
+            background:var(--cream); border:1.5px solid var(--border-pale);
+            border-radius:var(--radius); padding:15px; min-height:95px;
+            font-family:var(--font-body); font-size:0.9rem; color:var(--ink);
+            line-height:1.7; white-space:pre-wrap; word-break:break-word;
+            transition:all var(--transition); max-height:360px; overflow-y:auto;
+            letter-spacing:0;
+        }
+        .output-content:empty::before { content:'优化后的提示词将在此显示…'; color:var(--ink-muted); font-style:italic; }
+        .output-content.has-result { background:var(--paper); border-color:var(--border-warm); }
+
+        .loading-overlay {
+            display:none; position:absolute; inset:0;
+            background:rgba(250,247,242,0.75); border-radius:var(--radius);
+            z-index:2; align-items:center; justify-content:center; flex-direction:column; gap:10px;
+        }
+        [data-theme="dark"] .loading-overlay { background:rgba(26,26,36,0.75); }
+        .loading-overlay.active { display:flex; }
+        .spinner { width:30px; height:30px; border:2.5px solid var(--border-pale); border-top-color:var(--indigo); border-radius:50%; animation:spin 0.7s linear infinite; }
+        @keyframes spin { to{ transform:rotate(360deg); } }
+
+        .toast {
+            position:fixed; top:20px; left:50%;
+            transform:translateX(-50%) translateY(-130px);
+            background:#2c2416; color:#faf7f2; padding:10px 22px;
+            border-radius:var(--radius-full);
+            font-family:var(--font-body); font-size:0.82rem; font-weight:500;
+            z-index:1000; pointer-events:auto;
+            transition:transform 0.35s cubic-bezier(0.175,0.885,0.32,1.275);
+            box-shadow:0 8px 28px rgba(0,0,0,0.25);
+            display:flex; align-items:center; gap:7px; cursor:pointer; letter-spacing:0;
+        }
+        .toast.show { transform:translateX(-50%) translateY(0); }
+        .toast.success { background:#4a6e4e; }
+        .toast.error { background:#8b4a42; }
+
+        .history-list { display:flex; flex-direction:column; gap:8px; max-height:440px; overflow-y:auto; padding-right:3px; }
+        .history-list::-webkit-scrollbar { width:4px; }
+        .history-list::-webkit-scrollbar-track { background:transparent; }
+        .history-list::-webkit-scrollbar-thumb { background:#d5cec0; border-radius:10px; }
+        .history-item {
+            background:var(--cream); border:1px solid var(--border-pale);
+            border-radius:var(--radius); padding:13px 15px; cursor:pointer;
+            transition:all var(--transition);
+        }
+        .history-item:hover { border-color:var(--border-warm); box-shadow:var(--shadow-warm); background:var(--paper); }
+        .history-time {
+            font-family:var(--font-body); font-size:0.75rem; color:var(--ink-muted);
+            white-space:nowrap; display:inline-flex; align-items:center; gap:4px; font-weight:400;
+        }
+        .history-preview {
+            font-family:var(--font-body); font-size:0.82rem; color:var(--ink-light);
+            margin-top:5px; display:-webkit-box; -webkit-line-clamp:2;
+            -webkit-box-orient:vertical; overflow:hidden; line-height:1.55; letter-spacing:0;
+        }
+        .history-detail { display:none; margin-top:10px; padding-top:10px; border-top:1px solid var(--border-pale); animation:fadeIn 0.25s ease; }
+        .history-detail.open { display:block; }
+        @keyframes fadeIn { from{ opacity:0; transform:translateY(-5px); } to{ opacity:1; transform:translateY(0); } }
+        .history-detail-label {
+            font-family:var(--font-body); font-size:0.7rem; font-weight:600;
+            color:var(--ink-muted); text-transform:uppercase; letter-spacing:0.05em;
+            margin-bottom:3px; margin-top:8px; display:flex; align-items:center; gap:4px;
+        }
+        .history-detail-text {
+            font-family:var(--font-body); font-size:0.82rem; color:var(--ink);
+            background:var(--paper); border:1px solid var(--border-pale);
+            border-radius:var(--radius-sm); padding:9px 11px;
+            white-space:pre-wrap; word-break:break-word;
+            max-height:120px; overflow-y:auto; line-height:1.6; letter-spacing:0;
+        }
+        .empty-state { text-align:center; padding:28px 16px; color:var(--ink-muted); font-family:var(--font-body); }
+        .empty-state svg { opacity:0.3; margin-bottom:6px; }
+        .badge {
+            display:inline-block; padding:3px 10px; border-radius:var(--radius-full);
+            font-family:var(--font-body); font-size:0.68rem; font-weight:500;
+            background:var(--indigo-pale); color:var(--indigo); letter-spacing:0;
+        }
+        .footer-note { text-align:center; font-family:var(--font-body); font-size:0.7rem; color:var(--ink-muted); margin-top:6px; letter-spacing:0.02em; }
+        .row-actions { display:flex; justify-content:space-between; align-items:center; margin-top:10px; flex-wrap:wrap; gap:8px; }
+        .output-actions { display:flex; gap:7px; margin-top:10px; flex-wrap:wrap; }
+
+        @media (max-width:600px) {
+            .app-container { padding:12px 8px 28px; gap:12px; }
+            .card { padding:16px 14px; border-radius:var(--radius); }
+            .app-title { font-size:1.4rem; }
+            .intro-title { font-size:1.6rem; }
+            .intro-logo { width:56px; height:56px; border-radius:14px; }
+            .intro-logo svg { width:32px; height:32px; }
+            .intro-ring-1 { width:88px; height:88px; }
+            .intro-ring-2 { width:108px; height:108px; }
+            .intro-ring-3 { width:72px; height:72px; }
+            .theme-toggle { top:0; right:0; font-size:0.7rem; padding:5px 10px; }
+            .principles-grid { gap:6px; }
+            .principle-chip { padding:6px 12px; font-size:0.75rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="introOverlay">
+        <div class="intro-constellation">
+            <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">
+                <line x1="55" y1="90" x2="200" y2="135" />
+                <line x1="200" y1="135" x2="340" y2="80" />
+                <line x1="200" y1="135" x2="280" y2="210" />
+                <line x1="280" y1="210" x2="120" y2="200" />
+                <line x1="120" y1="200" x2="55" y2="90" />
+                <circle cx="200" cy="135" r="3" fill="white" opacity="0.9" />
+                <circle cx="55" cy="90" r="1.5" fill="white" opacity="0.5" />
+                <circle cx="340" cy="80" r="1.5" fill="white" opacity="0.5" />
+                <circle cx="280" cy="210" r="1.5" fill="white" opacity="0.5" />
+                <circle cx="120" cy="200" r="1.5" fill="white" opacity="0.5" />
+            </svg>
+        </div>
+        <div class="intro-glow intro-glow-1"></div>
+        <div class="intro-glow intro-glow-2"></div>
+        <div class="intro-logo-wrap">
+            <div class="intro-ring intro-ring-1"></div>
+            <div class="intro-ring intro-ring-2"></div>
+            <div class="intro-ring intro-ring-3"></div>
+            <div class="intro-logo">
+                <svg viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10" fill="none" stroke="white" stroke-width="1.6"/>
+                    <g fill="white">
+                        <polygon points="12,6 10.5,9 11.2,9 11.2,9.5 12.8,9.5 12.8,9 13.5,9"/>
+                        <polygon points="16.2,12 13.2,13.5 13.2,12.8 12.7,12.8 12.7,11.2 13.2,11.2 13.2,10.5"/>
+                        <polygon points="7.8,12 10.8,13.5 10.8,12.8 11.3,12.8 11.3,11.2 10.8,11.2 10.8,10.5"/>
+                    </g>
+                    <path d="M12 2L13.5 8.5L20 10L13.5 11.5L12 18L10.5 11.5L4 10L10.5 8.5Z" fill="white"/>
+                </svg>
+            </div>
+        </div>
+        <div class="intro-text-wrap">
+            <div class="intro-title">北极星<span class="accent"> 优化器</span></div>
+            <div class="intro-subtitle">P O L A R I S&nbsp;&nbsp;·&nbsp;&nbsp;P R O M P T&nbsp;&nbsp;·&nbsp;&nbsp;O P T I M I Z E R</div>
+            <div class="intro-divider"></div>
+        </div>
+        <div class="intro-skip" id="introSkipBtn">跳 过 动 画</div>
+    </div>
+
+    <div class="bg-stars light" id="bgStars"></div>
+
+    <div class="app-container" id="appContainer">
+        <header class="app-header">
+            <button class="theme-toggle" id="themeToggle" title="切换模式">
+                <svg id="themeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <span id="themeText">暗色</span>
+            </button>
+            <div class="app-logo">
+                <div class="app-logo-icon">
+                    <svg viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10" fill="none" stroke="white" stroke-width="1.6"/>
+                        <g fill="white">
+                            <polygon points="12,6 10.5,9 11.2,9 11.2,9.5 12.8,9.5 12.8,9 13.5,9"/>
+                            <polygon points="16.2,12 13.2,13.5 13.2,12.8 12.7,12.8 12.7,11.2 13.2,11.2 13.2,10.5"/>
+                            <polygon points="7.8,12 10.8,13.5 10.8,12.8 11.3,12.8 11.3,11.2 10.8,11.2 10.8,10.5"/>
+                        </g>
+                        <path d="M12 2L13.5 8.5L20 10L13.5 11.5L12 18L10.5 11.5L4 10L10.5 8.5Z" fill="white"/>
+                    </svg>
+                </div>
+            </div>
+            <h1 class="app-title">北极星优化器</h1>
+            <p class="app-subtitle">基于 DeepSeek API · 优雅地优化每一个提示词</p>
+        </header>
+
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title"><span class="card-dot"></span>API 密钥</span>
+                <button class="api-key-toggle" id="apiKeyToggle"><span id="apiKeyToggleText">展开</span><span class="arrow">▾</span></button>
+            </div>
+            <div class="api-key-body" id="apiKeyBody">
+                <div class="api-key-row">
+                    <div class="api-key-input-wrapper">
+                        <input type="password" id="apiKeyInput" placeholder="sk-…" autocomplete="off" spellcheck="false">
+                        <button class="toggle-visibility" id="toggleVisibilityBtn" title="显示/隐藏">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        </button>
+                    </div>
+                    <button class="btn btn-primary btn-sm" id="saveApiKeyBtn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-6-6-6 6"/><path d="M12 15V3"/></svg>
+                        保存
+                    </button>
+                </div>
+                <div style="margin-top:7px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <label for="modelSelect" style="font-size:0.76rem;color:var(--ink-muted);font-family:var(--font-body);">模型</label>
+                    <select class="model-select" id="modelSelect">
+                        <option value="deepseek-chat" selected>deepseek-chat</option>
+                        <option value="deepseek-reasoner">deepseek-reasoner</option>
+                    </select>
+                    <span id="apiKeyStatus" style="font-size:0.72rem;font-family:var(--font-body);"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title"><span class="card-dot"></span>输入提示词</span>
+            </div>
+            <div class="textarea-wrap">
+                <textarea class="prompt-textarea" id="promptInput" placeholder="写下你想要优化的提示词…" maxlength="8000"></textarea>
+                <span class="char-count" id="charCount">0 / 8000</span>
+            </div>
+            <div style="margin-top:10px;">
+                <span style="font-size:0.8rem;color:var(--ink-muted);margin-bottom:6px;display:block;font-family:var(--font-body);">优化侧重（可多选）</span>
+                <div class="principles-grid" id="principlesGrid">
+                    <div class="principle-chip active" data-principle="role">角色与目标</div>
+                    <div class="principle-chip active" data-principle="structure">结构化输出</div>
+                    <div class="principle-chip active" data-principle="constraints">约束与格式</div>
+                    <div class="principle-chip active" data-principle="intent">保留原意</div>
+                    <div class="principle-chip" data-principle="bestpractice">最佳实践</div>
+                    <div class="principle-chip" data-principle="language">语言一致</div>
+                    <div class="principle-chip" data-principle="chainofthought">逐步推理</div>
+                    <div class="principle-chip" data-principle="creative">创意发散</div>
+                </div>
+            </div>
+            <div class="row-actions">
+                <button class="btn btn-primary" id="optimizeBtn" disabled>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4.5 16.5c-1.5 1.5-2 4-2 4s2.5-.5 4-2l2-2"/><path d="M15.5 5.5c1.5-1.5 4-2 4-2s-.5 2.5-2 4l-2 2"/><circle cx="12" cy="12" r="2"/><path d="M8.5 15.5l-3 3"/><path d="M15.5 8.5l3-3"/></svg>
+                    优化提示词
+                </button>
+                <button class="btn btn-outline btn-sm" id="clearInputBtn">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                    清空
+                </button>
+            </div>
+            <p class="footer-note">Ctrl + Enter 快速优化</p>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title"><span class="card-dot gold"></span>优化结果</span>
+            </div>
+            <div style="position:relative;">
+                <div class="loading-overlay" id="loadingOverlay"><div class="spinner"></div><span style="font-size:0.82rem;color:var(--ink-muted);font-family:var(--font-body);">正在优化…</span></div>
+                <div class="output-content" id="outputContent"></div>
+            </div>
+            <div class="output-actions">
+                <button class="btn btn-success btn-sm" id="copyBtn" disabled>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    复制
+                </button>
+                <button class="btn btn-outline btn-sm" id="useAsInputBtn" disabled>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>
+                    填入输入
+                </button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title"><span class="card-dot sage"></span>历史记录</span>
+                <div style="display:flex;gap:7px;align-items:center;">
+                    <span class="badge" id="historyCount">0 条</span>
+                    <button class="btn btn-outline btn-xs" id="clearHistoryBtn">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                        清空
+                    </button>
+                </div>
+            </div>
+            <div class="history-list" id="historyList"></div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+    (function() {
+        const overlay = document.getElementById('introOverlay');
+        let animating = true;
+        function finish() { if(!animating) return; animating = false; overlay.classList.add('fade-out'); setTimeout(() => { if(overlay.parentNode) overlay.remove(); }, 800); }
+        overlay.addEventListener('click', finish);
+        document.getElementById('introSkipBtn').addEventListener('click', e => { e.stopPropagation(); finish(); });
+        setTimeout(finish, 3800);
+
+        const bgStars = document.getElementById('bgStars');
+        const starCount = 45;
+        const frag = document.createDocumentFragment();
+        const polarisIndex = Math.floor(Math.random() * starCount);
+        for (let i = 0; i < starCount; i++) {
+            const star = document.createElement('div');
+            star.className = 'bg-star';
+            if (i === polarisIndex) {
+                star.classList.add('polaris-star');
+                star.style.width = '3.5px';
+                star.style.height = '3.5px';
+                star.style.left = '72%';
+                star.style.top = '18%';
+                star.style.animationDelay = '0s';
+                star.style.animationDuration = '1.8s';
+            } else {
+                const size = Math.random() * 2.5 + 0.6;
+                star.style.width = size + 'px';
+                star.style.height = size + 'px';
+                star.style.left = Math.random() * 100 + '%';
+                star.style.top = Math.random() * 100 + '%';
+                star.style.animationDelay = Math.random() * 5 + 's';
+                star.style.animationDuration = (Math.random() * 3 + 2) + 's';
+            }
+            frag.appendChild(star);
+        }
+        bgStars.appendChild(frag);
+
+        const API_URL = 'https://api.deepseek.com/v1/chat/completions';
+        const KEYS = { apiKey:'popt_api', model:'popt_model', history:'popt_hist', theme:'popt_theme', principles:'popt_principles' };
+        const MAX_HIST = 100, MAX_IN = 8000;
+        let curOut = '', toastT = null, abortCtrl = null;
+
+        const $ = id => document.getElementById(id);
+        const dom = {
+            themeToggle:$('themeToggle'),themeIcon:$('themeIcon'),themeText:$('themeText'),
+            apiKeyToggle:$('apiKeyToggle'),apiKeyToggleText:$('apiKeyToggleText'),apiKeyBody:$('apiKeyBody'),
+            apiKeyInput:$('apiKeyInput'),toggleVisBtn:$('toggleVisibilityBtn'),saveKeyBtn:$('saveApiKeyBtn'),
+            apiKeyStatus:$('apiKeyStatus'),modelSelect:$('modelSelect'),
+            principlesGrid:$('principlesGrid'),
+            promptInput:$('promptInput'),charCount:$('charCount'),
+            optimizeBtn:$('optimizeBtn'),clearInputBtn:$('clearInputBtn'),
+            outputContent:$('outputContent'),loadingOverlay:$('loadingOverlay'),
+            copyBtn:$('copyBtn'),useAsInputBtn:$('useAsInputBtn'),
+            historyList:$('historyList'),historyCount:$('historyCount'),clearHistoryBtn:$('clearHistoryBtn'),
+            toast:$('toast'),
+        };
+
+        const PRINCIPLES = {
+            role: { name: '角色与目标', sys: '明确为提示词设定清晰的角色身份和核心任务目标，使模型精准理解应扮演的角色。' },
+            structure: { name: '结构化输出', sys: '使用清晰的层次结构（如标题、分点、编号、表格等）重新组织提示词，让指令一目了然。' },
+            constraints: { name: '约束与格式', sys: '补充必要的边界条件、输出格式、字数限制、语气要求等具体约束，杜绝模糊空间。' },
+            intent: { name: '保留原意', sys: '严格遵循用户的核心需求和意图，不加任何额外引申或曲解，只提升表达的精准度。' },
+            bestpractice: { name: '最佳实践', sys: '融入提示工程的前沿技巧，如Few-shot示例、角色扮演、设定思维框架等，激发模型最佳表现。' },
+            language: { name: '语言一致', sys: '优化后的提示词必须与用户输入保持完全一致的语言（中文/英文/其他），不随意切换。' },
+            chainofthought: { name: '逐步推理', sys: '引导AI按步骤思考，要求显式列出推理链或分析过程，最终才给出结论。' },
+            creative: { name: '创意发散', sys: '在保留原意的基础上注入创意元素，如比喻、故事化背景、新颖的视角，增加提示词的启发性和趣味性。' },
+        };
+
+        function getActivePrinciples() {
+            const chips = dom.principlesGrid.querySelectorAll('.principle-chip.active');
+            return Array.from(chips).map(chip => chip.dataset.principle);
+        }
+
+        function buildSystemPrompt(principles) {
+            if (principles.length === 0) {
+                return `你是一位世界级的提示词优化专家。无论用户输入多么简短或模糊，你都能将其重写为一条极其精准、高效的提示词。
+遵循以下通用原则：
+- 明确角色与目标；
+- 结构化输出（使用标题、分点等）；
+- 添加必要约束（格式、字数、语气）；
+- 保留原意；
+- 运用最佳实践（如Few-shot、角色扮演）；
+- 语言一致；
+- 如有益，可引导逐步推理或注入创意。
+
+直接输出优化后的完整提示词，不要附加任何解释、前缀或后缀。`;
+            }
+
+            const selected = principles.map(p => PRINCIPLES[p]?.sys || '').filter(Boolean);
+            const base = `你是一位世界顶级的提示词优化专家，擅长将模糊指令转化为精准、高效的提示词。请严格遵循以下用户选定的原则来优化提示词：
+${selected.map((s,i) => `${i+1}. ${s}`).join('\n')}
+
+【重要】优化过程中，你必须：
+- 如果原始输入过于简短，大胆补充合理的角色、格式和约束，使其成为可直接使用的完整提示词；
+- 如果原始输入已经比较完整，则进行精细化修饰和结构调整；
+- 绝不在输出中添加“优化后的提示词：”之类的引导语，只输出提示词本身；
+- 确保输出内容紧凑、专业、无冗余。
+
+请开始优化：`;
+
+            return base;
+        }
+
+        dom.principlesGrid.addEventListener('click', (e) => {
+            const chip = e.target.closest('.principle-chip');
+            if (!chip) return;
+            chip.classList.toggle('active');
+            storage.set(KEYS.principles, getActivePrinciples());
+        });
+
+        const ic = {
+            clock:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+            arrow:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>',
+            sparkle:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>',
+            copyIcon:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+            recycle:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg>',
+            check:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>',
+            xCircle:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+            warning:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+            book:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2A2.5 2.5 0 0 0 4 4.5v15A2.5 2.5 0 0 1 6.5 17H20V2H6.5z"/></svg>',
+            xIcon:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+            eye:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+            eyeOff:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+            sun:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>',
+            moon:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+        };
+
+        const storage = {
+            get(k,d){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):d; }catch{return d;} },
+            set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); return true; }catch{ showToast('存储不足','error',ic.xCircle); return false; } }
+        };
+
+        function esc(s){ const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
+        function trunc(t,l=80){ if(!t) return ''; const s=t.replace(/\s+/g,' ').trim(); return s.length>l?s.slice(0,l)+'…':s; }
+        function fmtTime(ts){ const d=new Date(ts),n=new Date(); const df=n-d,min=Math.floor(df/6e4),hr=Math.floor(df/36e5),day=Math.floor(df/864e5); if(min<1)return'刚刚'; if(min<60)return`${min}分钟前`; if(hr<24)return`${hr}小时前`; if(day<7)return`${day}天前`; return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; }
+        function showToast(msg,type='',iconHtml=''){ if(toastT)clearTimeout(toastT); dom.toast.innerHTML=(iconHtml||'')+msg; dom.toast.className=`toast ${type} show`; toastT=setTimeout(()=>{dom.toast.classList.remove('show');},2400); dom.toast.onclick=()=>{dom.toast.classList.remove('show');clearTimeout(toastT);}; }
+        async function copyText(text){ if(!text){ showToast('无内容','error',ic.xCircle); return; } try{ if(navigator.clipboard) await navigator.clipboard.writeText(text); else{ const ta=document.createElement('textarea'); ta.value=text; ta.style.cssText='position:fixed;opacity:0;'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); } showToast('已复制','success',ic.check); }catch{ showToast('复制失败','error',ic.xCircle); } }
+
+        function applyTheme(theme){
+            document.documentElement.setAttribute('data-theme',theme);
+            dom.themeIcon.innerHTML = theme==='dark'? ic.moon : ic.sun;
+            dom.themeText.textContent = theme==='dark'? '亮色' : '暗色';
+            storage.set(KEYS.theme,theme);
+            if(theme==='dark'){
+                bgStars.classList.remove('light'); bgStars.classList.add('dark');
+                Array.from(bgStars.children).forEach(s=>{ if(!s.classList.contains('polaris-star')) s.style.background = Math.random()>0.3?'#ffffff':'#c7d2fe'; });
+            } else {
+                bgStars.classList.remove('dark'); bgStars.classList.add('light');
+                const colors=['#1e1b4b','#2d1b4e','#1e293b','#312e81','#0f172a','#1a1a2e'];
+                Array.from(bgStars.children).forEach(s=>{ if(!s.classList.contains('polaris-star')) s.style.background=colors[Math.floor(Math.random()*colors.length)]; });
+            }
+        }
+        function toggleTheme(){ applyTheme(document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark'); }
+
+        function getApiKey(){ return storage.get(KEYS.apiKey,''); }
+        function updApiStatus(){
+            const k=getApiKey();
+            if(k){ dom.apiKeyStatus.innerHTML=`${ic.check} 已设置`; dom.apiKeyStatus.style.color='var(--sage)'; dom.apiKeyInput.value=k; }
+            else { dom.apiKeyStatus.innerHTML=`${ic.warning} 未设置`; dom.apiKeyStatus.style.color='var(--gold-deep)'; dom.apiKeyInput.value=''; }
+            updOptBtn();
+        }
+        function updOptBtn(){ dom.optimizeBtn.disabled = !getApiKey() || !dom.promptInput.value.trim() || dom.loadingOverlay.classList.contains('active'); }
+
+        function getHistory(){ return storage.get(KEYS.history,[]); }
+        function saveHistory(h){ if(h.length>MAX_HIST) h=h.slice(0,MAX_HIST); return storage.set(KEYS.history,h); }
+        function renderHistory(){
+            const hist=getHistory(); dom.historyCount.textContent=hist.length+' 条';
+            if(!hist.length){ dom.historyList.innerHTML=`<div class="empty-state"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg><p style="margin-top:4px;">暂无记录</p></div>`; return; }
+            const frag=document.createDocumentFragment();
+            hist.forEach(item=>{
+                const div=document.createElement('div'); div.className='history-item'; div.dataset.id=item.id;
+                const principlesList = item.principles || [];
+                const principlesStr = principlesList.map(p => (PRINCIPLES[p]?.name || p)).join(', ');
+                div.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;"><span class="history-time">${ic.clock} ${fmtTime(item.timestamp)}</span><span class="badge">${esc(item.model||'deepseek-chat')}</span><span class="badge">${esc(principlesStr)}</span><div style="display:flex;gap:4px;"><button class="btn-ghost btn-xs expand-btn">${ic.book} 详情</button><button class="btn-danger-text btn-xs delete-btn">${ic.xIcon}</button></div></div><div class="history-preview">${esc(trunc(item.optimizedPrompt))}</div><div class="history-detail" id="detail-${item.id}"><div class="history-detail-label">${ic.arrow} 原始提示词</div><div class="history-detail-text">${esc(item.originalPrompt)}</div><div class="history-detail-label">${ic.sparkle} 优化后</div><div class="history-detail-text">${esc(item.optimizedPrompt)}</div><div style="margin-top:8px;display:flex;gap:6px;"><button class="btn-outline btn-xs copy-hist-btn">${ic.copyIcon} 复制</button><button class="btn-outline btn-xs reuse-btn">${ic.recycle} 填入</button></div></div>`;
+                frag.appendChild(div);
+            });
+            dom.historyList.innerHTML=''; dom.historyList.appendChild(frag);
+            dom.historyList.onclick=function(e){
+                const btn=e.target.closest('button'); if(!btn) return;
+                const item=btn.closest('.history-item'); if(!item) return;
+                const id=item.dataset.id; if(!id) return;
+                if(btn.classList.contains('expand-btn')){
+                    const detail=document.getElementById('detail-'+id);
+                    if(detail){ const open=detail.classList.toggle('open'); btn.innerHTML=open?`${ic.book} 收起`:`${ic.book} 详情`; }
+                } else if(btn.classList.contains('delete-btn')){
+                    if(confirm('确定删除？')){ saveHistory(getHistory().filter(h=>h.id!==id)); renderHistory(); showToast('已删除','success',ic.check); }
+                } else if(btn.classList.contains('copy-hist-btn')){
+                    const r=getHistory().find(h=>h.id===id); if(r) copyText(r.optimizedPrompt);
+                } else if(btn.classList.contains('reuse-btn')){
+                    const r=getHistory().find(h=>h.id===id); if(r){ dom.promptInput.value=r.optimizedPrompt; dom.promptInput.focus(); updCharCount(); showToast('已填入','success',ic.check); }
+                }
+            };
+        }
+
+        async function callAPI(prompt, principles){
+            abortCtrl=new AbortController(); const tid=setTimeout(()=>abortCtrl.abort(),60000);
+            const sysPrompt = buildSystemPrompt(principles);
+            const res=await fetch(API_URL,{
+                method:'POST', headers:{'Content-Type':'application/json','Authorization':`Bearer ${getApiKey()}`},
+                body:JSON.stringify({ model:dom.modelSelect.value, messages:[{role:'system',content:sysPrompt},{role:'user',content:`请优化以下提示词：\n\n${prompt}`}], temperature:0.5, max_tokens:4096, stream:false }),
+                signal:abortCtrl.signal
+            });
+            clearTimeout(tid);
+            if(!res.ok){ const e=await res.json().catch(()=>({})); throw new Error(e.error?.message||`请求失败 (${res.status})`); }
+            const data=await res.json();
+            if(!data.choices?.[0]?.message?.content) throw new Error('API返回异常');
+            return data.choices[0].message.content.trim();
+        }
+
+        async function performOptimize(){
+            if(!getApiKey()){ showToast('请先设置API密钥','error',ic.xCircle); return; }
+            const prompt=dom.promptInput.value.trim(); if(!prompt){ showToast('请输入提示词','error',ic.xCircle); return; }
+            const activePrinciples = getActivePrinciples();
+            dom.loadingOverlay.classList.add('active'); dom.optimizeBtn.disabled=true; dom.outputContent.textContent=''; dom.copyBtn.disabled=dom.useAsInputBtn.disabled=true; curOut='';
+            try{
+                curOut=await callAPI(prompt, activePrinciples);
+                dom.outputContent.textContent=curOut; dom.outputContent.classList.add('has-result'); dom.copyBtn.disabled=dom.useAsInputBtn.disabled=false;
+                const hist=getHistory();
+                hist.unshift({ id:Date.now().toString(36)+Math.random().toString(36).slice(2,8), originalPrompt:prompt, optimizedPrompt:curOut, timestamp:Date.now(), model:dom.modelSelect.value, principles: activePrinciples });
+                saveHistory(hist); renderHistory(); storage.set(KEYS.model,dom.modelSelect.value);
+                showToast('优化完成','success',ic.check);
+            }catch(e){
+                let msg=e.name==='AbortError'?'请求超时':(e.message||'未知错误');
+                if(msg.includes('401')) msg='API密钥无效'; else if(msg.includes('429')) msg='请求过于频繁'; else if(msg.includes('Failed to fetch')||msg.includes('NetworkError')) msg='网络连接失败';
+                dom.outputContent.textContent='优化失败：'+msg; showToast(msg,'error',ic.xCircle); dom.outputContent.classList.add('has-result');
+            }finally{ dom.loadingOverlay.classList.remove('active'); updOptBtn(); }
+        }
+
+        function updCharCount(){ const len=dom.promptInput.value.length; dom.charCount.textContent=`${len} / ${MAX_IN}`; dom.charCount.style.color=len>MAX_IN*0.9?'var(--rose)':len>MAX_IN*0.7?'var(--gold-deep)':'var(--ink-muted)'; updOptBtn(); }
+
+        function loadPrinciples(principles) {
+            const chips = dom.principlesGrid.querySelectorAll('.principle-chip');
+            chips.forEach(chip => { chip.classList.toggle('active', principles.includes(chip.dataset.principle)); });
+        }
+
+        dom.themeToggle.addEventListener('click',toggleTheme);
+        dom.apiKeyToggle.addEventListener('click',()=>{ const open=dom.apiKeyBody.classList.toggle('expanded'); dom.apiKeyToggle.classList.toggle('open',open); dom.apiKeyToggleText.textContent=open?'收起':'展开'; if(open&&getApiKey()) dom.apiKeyInput.value=getApiKey(); });
+        dom.toggleVisBtn.addEventListener('click',()=>{ const pwd=dom.apiKeyInput.type==='password'; dom.apiKeyInput.type=pwd?'text':'password'; dom.toggleVisBtn.innerHTML=pwd?ic.eyeOff:ic.eye; });
+        dom.saveKeyBtn.addEventListener('click',()=>{ const val=dom.apiKeyInput.value.trim(); if(!val){ showToast('请输入密钥','error',ic.xCircle); return; } storage.set(KEYS.apiKey,val); updApiStatus(); showToast('已保存','success',ic.check); dom.apiKeyInput.type='password'; dom.toggleVisBtn.innerHTML=ic.eye; });
+        dom.modelSelect.addEventListener('change',()=>storage.set(KEYS.model,dom.modelSelect.value));
+        dom.promptInput.addEventListener('input',updCharCount);
+        dom.clearInputBtn.addEventListener('click',()=>{ if(dom.promptInput.value&&!confirm('清空输入吗？'))return; dom.promptInput.value=''; updCharCount(); });
+        dom.optimizeBtn.addEventListener('click',performOptimize);
+        dom.copyBtn.addEventListener('click',()=>copyText(curOut));
+        dom.useAsInputBtn.addEventListener('click',()=>{ if(!curOut)return; dom.promptInput.value=curOut; updCharCount(); dom.promptInput.scrollIntoView({behavior:'smooth'}); showToast('已填入','success',ic.check); });
+        dom.clearHistoryBtn.addEventListener('click',()=>{ if(getHistory().length&&confirm('清空所有历史？')){ saveHistory([]); renderHistory(); showToast('已清空','success',ic.check); } });
+        dom.promptInput.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){ e.preventDefault(); if(!dom.optimizeBtn.disabled) performOptimize(); } });
+        window.addEventListener('beforeunload',()=>{ storage.set(KEYS.model,dom.modelSelect.value); storage.set(KEYS.principles,getActivePrinciples()); });
+
+        (function init(){
+            const savedTheme=storage.get(KEYS.theme,'light');
+            applyTheme(savedTheme);
+            if(!getApiKey()){ dom.apiKeyBody.classList.add('expanded'); dom.apiKeyToggle.classList.add('open'); dom.apiKeyToggleText.textContent='收起'; }
+            updApiStatus(); dom.modelSelect.value=storage.get(KEYS.model,'deepseek-chat');
+            const savedPrinciples = storage.get(KEYS.principles, ['role','structure','constraints','intent']);
+            loadPrinciples(savedPrinciples);
+            updCharCount(); renderHistory();
+        })();
+    })();
+    </script>
+</body>
+</html>
